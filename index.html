@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>RADAR DE LA MARIPOSA MONARCA</title>
+
+  <!-- Leaflet -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
+  <style>
+    :root{--bg:#f3f6ef;--accent:#e33;--muted:#6b6b6b;--panel:#fff}
+    html,body{height:100%;margin:0;font-family:Inter, "Helvetica Neue", Arial}
+    #container{display:flex;flex-direction:column;height:100vh}
+    header{padding:12px 18px;display:flex;gap:12px;align-items:center;background:linear-gradient(180deg,#fff0,#fff0)}
+    header h1{margin:0;font-size:20px;font-weight:700;color:#e33}
+    #map{flex:1}
+    .controls{
+      position:absolute;left:14px;top:76px;background:var(--panel);padding:10px;border-radius:10px;box-shadow:0 8px 22px rgba(0,0,0,0.12);z-index:1000;width:320px
+    }
+    .months{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
+    .month{font-size:13px;padding:6px 8px;border-radius:6px;background:#fff;border:1px solid #eee;cursor:pointer}
+    .month.active{background:var(--accent);color:#fff;font-weight:700}
+    .month.today{box-shadow:0 0 0 4px rgba(227,51,51,0.08) inset}
+    .meta{display:flex;justify-content:space-between;align-items:center;margin-top:8px}
+    .meta .day{font-weight:700}
+    .buttons{display:flex;gap:8px;margin-top:8px;justify-content:center}
+    .btn{padding:6px 10px;border-radius:6px;border:1px solid #ddd;background:#fff;cursor:pointer}
+    .legend{position:absolute;right:14px;top:76px;background:var(--panel);padding:8px;border-radius:10px;box-shadow:0 8px 22px rgba(0,0,0,0.12);z-index:1000}
+    footer{padding:8px 14px;text-align:center;color:var(--muted);font-size:13px}
+    @media(max-width:720px){.controls{width:92%;left:4%;top:68px}.legend{display:none}}
+  </style>
+</head>
+<body>
+<div id="container">
+  <header>
+    <div style="width:52px;height:52px;border-radius:10px;background:linear-gradient(180deg,#fff,#eee);display:flex;align-items:center;justify-content:center">
+      <svg width="34" height="34" viewBox="0 0 24 24"><path fill="#e33" d="M12 2l3 6 6 1-4 4 1 6-6-3-6 3 1-6-4-4 6-1z"/></svg>
+    </div>
+    <div>
+      <h1>RADAR DE LA MARIPOSA MONARCA</h1>
+      <div style="font-size:13px;color:var(--muted)">Rutas generadas internamente: Este, Central y Oeste. Mes actual y día reales.</div>
+    </div>
+  </header>
+
+  <div id="map"></div>
+
+  <div class="controls" id="controls">
+    <div style="text-align:center;font-weight:700;margin-bottom:8px">Meses (clic para ver)</div>
+    <div class="months" id="months"></div>
+    <div class="meta">
+      <div>Fecha actual:</div>
+      <div class="day" id="dayDisplay">--</div>
+    </div>
+    <div style="font-size:12px;color:var(--muted);margin-top:6px" id="progressNote">Progreso del mes: 0%</div>
+    <div class="buttons">
+      <button class="btn" id="btnNow">Ir al mes real</button>
+      <button class="btn" id="btnPlay">Reproducir</button>
+      <button class="btn" id="btnPause" style="display:none">Pausar</button>
+    </div>
+  </div>
+
+  <div class="legend" id="legend">
+    <div style="font-weight:700;margin-bottom:6px">Leyenda</div>
+    <div style="display:flex;gap:8px;align-items:center"><svg width="14" height="14"><circle cx="7" cy="7" r="6" fill="#e33"></circle></svg> Observación / paso por mes</div>
+    <div style="margin-top:8px;font-size:12px;color:var(--muted)">Rutas: Este (principal), Central, Oeste (costa Pacífico)</div>
+  </div>
+
+  <footer>Hecho con Leaflet — Datos generados internamente (sin CSV).</footer>
+</div>
+
+<!-- Scripts -->
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet-curve"></script>
+<script>
+/* === Datos completados: cada mes tiene al menos una ubicación === */
+const generatedData = [
+  // Ruta Este
+  {lat:19.3, lon:-100.3, month:1, name:"Michoacán - Santuario", route:"Este"},
+  {lat:22.5, lon:-99.5, month:2, name:"San Luis Potosí", route:"Este"},
+  {lat:25.7, lon:-100.3, month:3, name:"Monterrey", route:"Este"},
+  {lat:28.7, lon:-99.2, month:4, name:"Texas (Sur)", route:"Este"},
+  {lat:33.0, lon:-96.7, month:5, name:"Dallas, TX", route:"Este"},
+  {lat:37.0, lon:-94.5, month:6, name:"Missouri", route:"Este"},
+  {lat:41.0, lon:-90.0, month:7, name:"Illinois", route:"Este"},
+  {lat:44.5, lon:-93.2, month:8, name:"Minnesota", route:"Este"},
+  {lat:46.5, lon:-79.5, month:9, name:"Ontario", route:"Este"},
+  {lat:42.5, lon:-82.9, month:10, name:"Michigan", route:"Este"},
+  {lat:30.5, lon:-98.5, month:11, name:"Texas (Regreso)", route:"Este"},
+  {lat:19.3, lon:-100.3, month:12, name:"Michoacán - Retorno", route:"Este"},
+
+  // Ruta Central
+  {lat:19.5, lon:-99.2, month:1, name:"CDMX", route:"Central"},
+  {lat:23.5, lon:-102.0, month:2, name:"Zacatecas", route:"Central"},
+  {lat:27.5, lon:-99.5, month:3, name:"Nuevo León", route:"Central"},
+  {lat:30.5, lon:-97.7, month:4, name:"Austin, TX", route:"Central"},
+  {lat:35.0, lon:-97.5, month:5, name:"Oklahoma", route:"Central"},
+  {lat:39.0, lon:-95.7, month:6, name:"Kansas", route:"Central"},
+  {lat:41.6, lon:-93.6, month:7, name:"Iowa", route:"Central"},
+  {lat:44.0, lon:-90.0, month:8, name:"Wisconsin", route:"Central"},
+  {lat:46.0, lon:-95.0, month:9, name:"Dakota del Norte", route:"Central"},
+  {lat:40.0, lon:-100.0, month:10, name:"Nebraska (regreso)", route:"Central"},
+  {lat:28.5, lon:-99.0, month:11, name:"Tamaulipas", route:"Central"},
+  {lat:19.5, lon:-99.2, month:12, name:"CDMX - Retorno", route:"Central"},
+
+  // Ruta Oeste
+  {lat:19.4, lon:-100.0, month:1, name:"Michoacán", route:"Oeste"},
+  {lat:24.0, lon:-104.7, month:2, name:"Durango", route:"Oeste"},
+  {lat:28.5, lon:-111.0, month:3, name:"Sonora", route:"Oeste"},
+  {lat:32.5, lon:-117.0, month:4, name:"San Diego", route:"Oeste"},
+  {lat:36.0, lon:-120.0, month:5, name:"California Central", route:"Oeste"},
+  {lat:39.0, lon:-122.0, month:6, name:"Sacramento", route:"Oeste"},
+  {lat:42.0, lon:-123.0, month:7, name:"Oregon", route:"Oeste"},
+  {lat:45.5, lon:-122.7, month:8, name:"Washington", route:"Oeste"},
+  {lat:47.5, lon:-120.7, month:9, name:"Seattle", route:"Oeste"},
+  {lat:42.5, lon:-120.0, month:10, name:"Regreso - Nevada", route:"Oeste"},
+  {lat:28.5, lon:-105.0, month:11, name:"Chihuahua", route:"Oeste"},
+  {lat:19.4, lon:-100.0, month:12, name:"Michoacán - Retorno", route:"Oeste"}
+];
+
+// Inicializar mapa
+const map = L.map('map', {zoomControl:true}).setView([30,-95],4);
+L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',{
+  attribution:'&copy; OpenStreetMap, &copy; CARTO',
+  maxZoom:18
+}).addTo(map);
+
+// Capas por mes
+const monthLayers = {};
+for (let m=1;m<=12;m++){ monthLayers[m]=L.layerGroup().addTo(map); }
+
+// Marcadores
+generatedData.forEach(pt=>{
+  const marker = L.circleMarker([pt.lat, pt.lon], {
+    radius:6, weight:1, color:'#fff', fillColor:'#e33', fillOpacity:0.95
+  }).bindPopup(`<strong>${pt.name}</strong><br/>Ruta: ${pt.route}<br/>Mes: ${pt.month}`);
+  marker.options._month = pt.month;
+  monthLayers[pt.month].addLayer(marker);
+});
+
+// === Función para dibujar rutas curvas ===
+function drawCurvedRoute(coords, color, ajuste){
+  if (coords.length < 2) return;
+  let path = [];
+  for (let i=0;i<coords.length-1;i++){
+    const p1 = coords[i], p2 = coords[i+1];
+    const ctrl = [(p1[0]+p2[0])/2, (p1[1]+p2[1])/2 + ajuste];
+    path.push('M', p1, 'Q', ctrl, p2);
+  }
+  L.curve(path,{color:color, weight:2.5, opacity:0.7, dashArray:'6 6'}).addTo(map);
+}
+
+// Rutas
+const rutaEsteCoords = generatedData.filter(p=>p.route==="Este").map(p=>[p.lat,p.lon]);
+const rutaCentralCoords = generatedData.filter(p=>p.route==="Central").map(p=>[p.lat,p.lon]);
+const rutaOesteCoords = generatedData.filter(p=>p.route==="Oeste").map(p=>[p.lat,p.lon]);
+
+drawCurvedRoute(rutaEsteCoords,'#d9534f', -3);
+drawCurvedRoute(rutaCentralCoords,'#f08a24', -1);
+drawCurvedRoute(rutaOesteCoords,'#2b8fbd', +2);
+
+// === Controles de UI ===
+const monthsDiv = document.getElementById('months');
+const dayDisplay = document.getElementById('dayDisplay');
+const progressNote = document.getElementById('progressNote');
+const btnNow = document.getElementById('btnNow');
+const btnPlay = document.getElementById('btnPlay');
+const btnPause = document.getElementById('btnPause');
+
+const monthNames = ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
+let currentMonth = new Date().getMonth()+1;
+let playInterval = null;
+
+function renderMonthButtons(){
+  monthsDiv.innerHTML='';
+  for(let i=1;i<=12;i++){
+    const el=document.createElement('div');
+    el.className='month';
+    el.textContent=monthNames[i-1];
+    el.dataset.m=i;
+    el.addEventListener('click', ()=>{ setMonth(i, true); stopPlay(); });
+    monthsDiv.appendChild(el);
+  }
+}
+function setMonth(m, center=false){
+  currentMonth = m;
+  const realMonth=new Date().getMonth()+1;
+  monthsDiv.querySelectorAll('.month').forEach(btn=>{
+    const bi=parseInt(btn.dataset.m);
+    btn.classList.toggle('active', bi===m);
+    btn.classList.toggle('today', bi===realMonth);
+  });
+  for(let i=1;i<=12;i++){
+    if(i===m) map.addLayer(monthLayers[i]);
+    else map.removeLayer(monthLayers[i]);
+  }
+  const layer=monthLayers[m];
+  if(layer.getLayers().length>0){ try{map.fitBounds(layer.getBounds().pad(0.25));}catch(e){} }
+  updateDateInfo();
+}
+function updateDateInfo(){
+  const now=new Date();
+  const realMonth=now.getMonth()+1;
+  const day=now.getDate();
+  const daysInMonth=new Date(now.getFullYear(), now.getMonth()+1, 0).getDate();
+  dayDisplay.textContent=`${now.toLocaleDateString()} (día ${day} de ${daysInMonth})`;
+  const pct=Math.round((day/daysInMonth)*100);
+  progressNote.textContent=`Progreso del mes: ${pct}%`;
+}
+
+btnNow.addEventListener('click', ()=>setMonth(new Date().getMonth()+1,true));
+btnPlay.addEventListener('click', ()=>{
+  btnPlay.style.display='none'; btnPause.style.display='inline-block';
+  playInterval=setInterval(()=>{
+    currentMonth=currentMonth>=12?1:currentMonth+1;
+    setMonth(currentMonth);
+  },1600);
+});
+btnPause.addEventListener('click', stopPlay);
+function stopPlay(){
+  if(playInterval){ clearInterval(playInterval); playInterval=null; }
+  btnPlay.style.display='inline-block'; btnPause.style.display='none';
+}
+
+renderMonthButtons();
+setMonth(new Date().getMonth()+1, true);
+setInterval(updateDateInfo, 60*1000);
+</script>
+</body>
+</html>
